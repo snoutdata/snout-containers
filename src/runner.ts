@@ -607,7 +607,7 @@ export function createRunner(options: RunnerOptions) {
 				}
 			}
 
-			const slice = await exec(systemctl, sliceArgs(project, spec.name, limits));
+			const slice = await exec(systemctl, sliceArgs(project, spec, limits));
 			if (slice.code !== 0) {
 				// Refused rather than started without limits: a container with no memory cap can take
 				// the whole host down with it.

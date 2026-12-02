@@ -28,7 +28,12 @@ test('a project network denies every private range through its sink, and says wh
 test('a slice is named by a hash of the container name, so a hyphen never nests it', () => {
 	assert.match(sliceName('acme', 'mqtt-bridge'), /^snoutct-acme-c[0-9a-f]{10}\.slice$/);
 	assert.notEqual(sliceName('acme', 'a-b'), sliceName('acme', 'a_b'));
-	assert.deepEqual(sliceArgs('acme', 'wa', { memoryMb: 256, cpuPercent: 50 }).slice(4), ['MemoryMax=256M', 'MemorySwapMax=0', 'CPUQuota=50%', 'TasksMax=512']);
+	assert.deepEqual(sliceArgs('acme', { name: 'wa' }, { memoryMb: 256, cpuPercent: 50 }).slice(4), ['MemoryMax=256M', 'MemorySwapMax=0', 'CPUQuota=50%', 'TasksMax=512']);
+});
+
+test('a container with memory of its own gets it, not the project\'s', () => {
+	assert.equal(sliceArgs('acme', { name: 'wa', memoryMb: 704 }, { memoryMb: 1280, cpuPercent: 50 })[4], 'MemoryMax=704M');
+	assert.equal(sliceArgs('acme', { name: 'wa' }, { memoryMb: 1280, cpuPercent: 50 })[4], 'MemoryMax=1280M');
 });
 
 test('run arguments: the project network, the slice, the ports, the env FILE, never a value', () => {
@@ -53,6 +58,11 @@ test('the spec hash moves with what the container is made from, and only that', 
 	assert.notEqual(specHash('p', { ...spec, env: { A: '2' } }, limits, ['127.0.0.1']), a);
 	assert.notEqual(specHash('p', { ...spec, restartGeneration: 1 }, limits, ['127.0.0.1']), a);
 	assert.notEqual(specHash('p', spec, { memoryMb: 512, cpuPercent: 50 }, ['127.0.0.1']), a);
+	// Its own memory: equal to the project's hashes as before (no container is made again for it), a
+	// different figure moves it, and the project's figure no longer does.
+	assert.equal(specHash('p', { ...spec, memoryMb: 256 }, limits, ['127.0.0.1']), a);
+	assert.notEqual(specHash('p', { ...spec, memoryMb: 416 }, limits, ['127.0.0.1']), a);
+	assert.equal(specHash('p', { ...spec, memoryMb: 256 }, { memoryMb: 704, cpuPercent: 50 }, ['127.0.0.1']), a);
 });
 
 test('the registry of an image, as docker reads it', () => {

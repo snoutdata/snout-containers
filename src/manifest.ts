@@ -11,10 +11,12 @@
  *       "limits": { "memoryMb": 256, "cpuPercent": 50 },
  *       "containers": [
  *         { "name": "whatsapp", "image": "ghcr.io/acme/wa@sha256:…", "port": 8080, "hostPort": 46432,
- *           "env": { "DATABASE_URL": "…" }, "registry": { "username": "…", "password": "…" } }
+ *           "memoryMb": 704, "env": { "DATABASE_URL": "…" }, "registry": { "username": "…", "password": "…" } }
  *       ],
  *       "egress": { "allow": [{ "destination": "api.example.com", "ports": [443] }, { "destination": "203.0.113.0/24", "ports": [] }] }
  *     }
+ *
+ * A container's `memoryMb` is optional: its own memory, in place of the project's `limits.memoryMb`.
  *
  * `egress` is optional. Without it a container reaches the public internet (within the limits);
  * with it, only the destinations it lists, a host name, an IPv4 address or an IPv4 range, on the
@@ -160,6 +162,10 @@ export function checkManifest(fileProject: string, value: unknown): Read {
 		if (registry && (typeof registry.username !== 'string' || typeof registry.password !== 'string')) {
 			return fail(`${name}: registry is a username and a password`);
 		}
+		const ownMemory = item.memoryMb === undefined || item.memoryMb === null ? null : Number(item.memoryMb);
+		if (ownMemory !== null && (!Number.isInteger(ownMemory) || ownMemory < 32 || ownMemory > 65536)) {
+			return fail(`${name}: memoryMb is a whole number of megabytes, 32 to 65536, or absent`);
+		}
 		containers.push({
 			name,
 			image,
@@ -167,7 +173,8 @@ export function checkManifest(fileProject: string, value: unknown): Read {
 			hostPort,
 			restartGeneration: Number.isInteger(item.restartGeneration) ? Number(item.restartGeneration) : 0,
 			registry: registry ? { username: String(registry.username), password: String(registry.password) } : null,
-			env
+			env,
+			...(ownMemory === null ? {} : { memoryMb: ownMemory })
 		});
 	}
 	const egress = checkEgress(raw.egress);

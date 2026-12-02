@@ -22,6 +22,13 @@ test('a good manifest reads, and PORT is given unless env sets it', () => {
 	assert.equal(own.ok && own.manifest.containers[0]?.env?.PORT, '7000');
 });
 
+test('a container\'s own memory reads when given, and is absent when not', () => {
+	const own = checkManifest('acme', { ...good, containers: [{ ...good.containers[0], memoryMb: 704 }] });
+	assert.equal(own.ok && own.manifest.containers[0]?.memoryMb, 704);
+	const none = checkManifest('acme', good);
+	assert.equal(none.ok && 'memoryMb' in (none.manifest.containers[0] ?? {}), false);
+});
+
 test('every refusal is a sentence', () => {
 	const cases: [unknown, RegExp][] = [
 		[{ ...good, project: 'other' }, /names the project/],
@@ -31,7 +38,9 @@ test('every refusal is a sentence', () => {
 		[{ ...good, containers: [{ ...good.containers[0], image: 'a b' }] }, /not an image reference/],
 		[{ ...good, containers: [{ ...good.containers[0], hostPort: 80 }] }, /hostPort/],
 		[{ ...good, containers: [{ ...good.containers[0], env: { '1X': 'v' } }] }, /env/],
-		[{ ...good, containers: [{ ...good.containers[0], registry: { username: 'u' } }] }, /registry/]
+		[{ ...good, containers: [{ ...good.containers[0], registry: { username: 'u' } }] }, /registry/],
+		[{ ...good, containers: [{ ...good.containers[0], memoryMb: 16 }] }, /wa: memoryMb/],
+		[{ ...good, containers: [{ ...good.containers[0], memoryMb: 'lots' }] }, /wa: memoryMb/]
 	];
 	for (const [value, reason] of cases) {
 		const read = checkManifest('acme', value);

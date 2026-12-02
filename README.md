@@ -239,6 +239,7 @@ directory):
 
 - `project`: lower-case letters and digits, and the file's name.
 - `limits`: each container's memory in MB and its CPU as a percentage of one core.
+- `memoryMb` (a container's, optional): its own memory in MB, in place of `limits.memoryMb`.
 - `name`: lower-case letters, digits, `-` and `_`, up to 32.
 - `image`: pin it by digest; a tag is pulled as it is the first time and not again.
 - `port`: what the image listens on, also given to it as `PORT` unless `env` sets one.

@@ -178,16 +178,23 @@ export interface ContainerSpec {
 	readonly restartGeneration?: number;
 	readonly registry?: { readonly username: string; readonly password: string } | null;
 	readonly env?: Readonly<Record<string, string>>;
+	/** Its own memory in MB, when the manifest gives it one; else the project's `limits.memoryMb`. */
+	readonly memoryMb?: number;
 }
 
-/** `systemctl --user set-property` for the container's slice. */
-export function sliceArgs(project: string, name: string, limits: Limits): string[] {
+/** A container's memory: its own figure when it has one, else the project's. */
+export function memoryOf(spec: Pick<ContainerSpec, 'memoryMb'>, limits: Limits): number {
+	return spec.memoryMb ?? limits.memoryMb;
+}
+
+/** `systemctl --user set-property` for the container's slice, at the container's own memory when it has one. */
+export function sliceArgs(project: string, spec: Pick<ContainerSpec, 'name' | 'memoryMb'>, limits: Limits): string[] {
 	return [
 		'--user',
 		'set-property',
 		'--runtime',
-		sliceName(project, name),
-		`MemoryMax=${limits.memoryMb}M`,
+		sliceName(project, spec.name),
+		`MemoryMax=${memoryOf(spec, limits)}M`,
 		'MemorySwapMax=0',
 		`CPUQuota=${limits.cpuPercent}%`,
 		'TasksMax=512'
@@ -209,7 +216,9 @@ export function specHash(project: string, spec: ContainerSpec, limits: Limits, b
 				spec.port,
 				spec.hostPort,
 				spec.restartGeneration ?? 0,
-				limits.memoryMb,
+				// The memory the container is made with: a container with no figure of its own, or one
+				// equal to the project's, hashes as it did before containers had their own.
+				memoryOf(spec, limits),
 				limits.cpuPercent,
 				bind,
 				env
