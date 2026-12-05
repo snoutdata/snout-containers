@@ -18,6 +18,9 @@
  *
  * A container's `memoryMb` is optional: its own memory, in place of the project's `limits.memoryMb`.
  *
+ * `capsule` is optional: `true` when the project has a capsule on this host (on SnoutData
+ * Cloud), whose slice the host caps; each container's slice is then made in it.
+ *
  * `egress` is optional. Without it a container reaches the public internet (within the limits);
  * with it, only the destinations it lists, a host name, an IPv4 address or an IPv4 range, on the
  * ports it lists (none: any port). An empty `allow` reaches nothing outside the project.
@@ -181,7 +184,11 @@ export function checkManifest(fileProject: string, value: unknown): Read {
 	if (!egress.ok) {
 		return fail(egress.reason);
 	}
-	return { ok: true, manifest: { project: fileProject, limits: { memoryMb, cpuPercent }, containers, egress: egress.egress } };
+	if (raw.capsule !== undefined && typeof raw.capsule !== 'boolean') {
+		return fail('capsule is true, false or absent');
+	}
+	const limitsRead = { memoryMb, cpuPercent, ...(raw.capsule === true ? { capsule: true } : {}) };
+	return { ok: true, manifest: { project: fileProject, limits: limitsRead, containers, egress: egress.egress } };
 }
 
 /** Every `<project>.json` in the directory. A missing directory is an empty one. */

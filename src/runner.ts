@@ -582,7 +582,10 @@ export function createRunner(options: RunnerOptions) {
 
 	async function remove(container: Actual): Promise<void> {
 		await exec(podman, ['rm', '--force', '--time', '10', container.id], { timeoutMs: RUN_TIMEOUT_MS });
-		await exec(systemctl, ['--user', 'stop', sliceName(container.project, container.name)]).catch(() => undefined);
+		// Its slice, wherever it was made: in the project's capsule or not (stopping one that is not there does nothing).
+		for (const capsule of [false, true]) {
+			await exec(systemctl, ['--user', 'stop', sliceName(container.project, container.name, capsule)]).catch(() => undefined);
+		}
 	}
 
 	async function create(project: string, spec: ContainerSpec, limits: Limits, hash: string): Promise<void> {
@@ -630,7 +633,7 @@ export function createRunner(options: RunnerOptions) {
 			await writeFile(envFile, `${fileLines.join('\n')}\n`, { mode: 0o600 });
 
 			await exec(podman, ['rm', '--force', '--time', '10', containerName(project, spec.name)], { timeoutMs: RUN_TIMEOUT_MS });
-			const ran = await exec(podman, runArgs({ project, spec, hash, bind: options.bind, envFile, passed }), {
+			const ran = await exec(podman, runArgs({ project, spec, hash, bind: options.bind, envFile, passed, capsule: limits.capsule === true }), {
 				timeoutMs: RUN_TIMEOUT_MS,
 				env: passedEnv
 			});

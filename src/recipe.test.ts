@@ -31,6 +31,22 @@ test('a slice is named by a hash of the container name, so a hyphen never nests 
 	assert.deepEqual(sliceArgs('acme', { name: 'wa' }, { memoryMb: 256, cpuPercent: 50 }).slice(4), ['MemoryMax=256M', 'MemorySwapMax=0', 'CPUQuota=50%', 'TasksMax=512']);
 });
 
+test('in a capsule, a container\'s slice is a child of the project\'s capsule, and it goes before the database', () => {
+	assert.match(sliceName('acme', 'mqtt-bridge', true), /^snoutp-acme-c[0-9a-f]{10}\.slice$/);
+	assert.equal(sliceName('acme', 'wa', true).slice('snoutp-'.length), sliceName('acme', 'wa').slice('snoutct-'.length));
+	assert.equal(sliceArgs('acme', { name: 'wa' }, { memoryMb: 256, cpuPercent: 50, capsule: true })[3], sliceName('acme', 'wa', true));
+	const spec = { name: 'wa', image: 'i', port: 8080, hostPort: null, env: {} };
+	const inside = runArgs({ project: 'acme', spec, hash: 'h', bind: [], envFile: 'f', passed: [], capsule: true }).join(' ');
+	assert.ok(inside.includes(`--cgroup-parent ${sliceName('acme', 'wa', true)} --oom-score-adj 500`));
+	const outside = runArgs({ project: 'acme', spec, hash: 'h', bind: [], envFile: 'f', passed: [] }).join(' ');
+	assert.ok(outside.includes(`--cgroup-parent ${sliceName('acme', 'wa')}`));
+	assert.ok(!outside.includes('--oom-score-adj'));
+	// A container made before capsules hashes as it did; moving into a capsule makes it again.
+	const limits = { memoryMb: 256, cpuPercent: 50 };
+	assert.equal(specHash('p', spec, { ...limits, capsule: false }, []), specHash('p', spec, limits, []));
+	assert.notEqual(specHash('p', spec, { ...limits, capsule: true }, []), specHash('p', spec, limits, []));
+});
+
 test('a container with memory of its own gets it, not the project\'s', () => {
 	assert.equal(sliceArgs('acme', { name: 'wa', memoryMb: 704 }, { memoryMb: 1280, cpuPercent: 50 })[4], 'MemoryMax=704M');
 	assert.equal(sliceArgs('acme', { name: 'wa' }, { memoryMb: 1280, cpuPercent: 50 })[4], 'MemoryMax=1280M');

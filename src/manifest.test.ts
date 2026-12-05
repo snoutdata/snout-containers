@@ -29,6 +29,16 @@ test('a container\'s own memory reads when given, and is absent when not', () =>
 	assert.equal(none.ok && 'memoryMb' in (none.manifest.containers[0] ?? {}), false);
 });
 
+test('a project in a capsule says so in its limits, and one that is not has none', () => {
+	const inside = checkManifest('acme', { ...good, capsule: true });
+	assert.equal(inside.ok && inside.manifest.limits.capsule, true);
+	const outside = checkManifest('acme', good);
+	assert.equal(outside.ok && 'capsule' in outside.manifest.limits, false);
+	const no = checkManifest('acme', { ...good, capsule: false });
+	assert.equal(no.ok && 'capsule' in no.manifest.limits, false);
+	assert.match(String(!checkManifest('acme', { ...good, capsule: 'yes' }).ok && (checkManifest('acme', { ...good, capsule: 'yes' }) as { reason: string }).reason), /capsule/);
+});
+
 test('every refusal is a sentence', () => {
 	const cases: [unknown, RegExp][] = [
 		[{ ...good, project: 'other' }, /names the project/],

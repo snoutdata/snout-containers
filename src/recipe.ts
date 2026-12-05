@@ -73,11 +73,21 @@ export function networkName(project: string): string {
 /**
  * The container's slice. A hyphen in a slice's name means "child of", so the container's own name
  * (which may hold hyphens) is hashed rather than written in.
+ *
+ * In a project's capsule (`capsule`, on SnoutData Cloud) it is a
+ * child of the capsule, `snoutp-<project>.slice`, which the host agent caps at the project's one memory
+ * figure: the container's own cap holds inside it, and the capsule holds the project's total.
  */
-export function sliceName(project: string, name: string): string {
+export function sliceName(project: string, name: string, capsule = false): string {
 	const tag = createHash('sha256').update(name).digest('hex').slice(0, 10);
-	return `snoutct-${project}-c${tag}.slice`;
+	return capsule ? `snoutp-${project}-c${tag}.slice` : `snoutct-${project}-c${tag}.slice`;
 }
+
+/**
+ * What a container in a capsule runs with, so that at the capsule's limit the kernel takes it before
+ * the project's database (the agent's `CAPSULE_OOM_SCORE_ADJ`).
+ */
+export const CAPSULE_OOM_SCORE_ADJ = 500;
 
 // ------------------------------------------------------------------------------
 // Addresses
@@ -164,6 +174,8 @@ export function networkArgs(project: string, subnet: ProjectSubnet): string[] {
 export interface Limits {
 	readonly memoryMb: number;
 	readonly cpuPercent: number;
+	/** The project has a capsule on this host: each container's slice is made inside it (`sliceName`). */
+	readonly capsule?: boolean;
 }
 
 export interface ContainerSpec {
@@ -193,7 +205,7 @@ export function sliceArgs(project: string, spec: Pick<ContainerSpec, 'name' | 'm
 		'--user',
 		'set-property',
 		'--runtime',
-		sliceName(project, spec.name),
+		sliceName(project, spec.name, limits.capsule === true),
 		`MemoryMax=${memoryOf(spec, limits)}M`,
 		'MemorySwapMax=0',
 		`CPUQuota=${limits.cpuPercent}%`,
@@ -221,7 +233,9 @@ export function specHash(project: string, spec: ContainerSpec, limits: Limits, b
 				memoryOf(spec, limits),
 				limits.cpuPercent,
 				bind,
-				env
+				env,
+				// Only in a capsule, so a container made before capsules hashes as it did and is left running.
+				...(limits.capsule === true ? ['capsule'] : [])
 			])
 		)
 		.digest('hex')
@@ -236,6 +250,8 @@ export function runArgs(input: {
 	bind: readonly string[];
 	envFile: string;
 	passed: readonly string[];
+	/** The project's capsule (`Limits.capsule`). */
+	capsule?: boolean;
 }): string[] {
 	const { project, spec } = input;
 	const args = [
@@ -254,7 +270,8 @@ export function runArgs(input: {
 		'--label',
 		`${LABEL_SPEC}=${input.hash}`,
 		'--cgroup-parent',
-		sliceName(project, spec.name),
+		sliceName(project, spec.name, input.capsule === true),
+		...(input.capsule === true ? ['--oom-score-adj', String(CAPSULE_OOM_SCORE_ADJ)] : []),
 		'--network',
 		networkName(project),
 		'--log-driver',
